@@ -11,5 +11,7 @@ def connectRedis():
         r.ping()
 
         print("Redis Connected")
+
+        return r
     except Exception as e:
         print("Redis connection failed", e)

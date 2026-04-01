@@ -3,6 +3,7 @@ from app.vector_store import vector_search
 from app.llm import generate_response
 from pymongo import MongoClient
 from dotenv import load_dotenv
+from app.services.memory_service import get_history, save_message
 import os
 
 load_dotenv()
@@ -23,10 +24,14 @@ def retrieve_documents(query):
 
         if doc:
             documents.append(doc["text"])
-    
-    return documents
 
-def build_prompt(context, question): 
+    keyword = search_keyword(query)
+
+    combined = documents + keyword
+    
+    return combined
+
+def build_prompt(context, question, history): 
 
     context_text = "\n".join(context)
 
@@ -36,6 +41,9 @@ Use the following context to answer the questions
 Context:
 {context_text}
 
+Chat History:
+{history}
+
 Question: 
 {question}
 
@@ -43,11 +51,34 @@ Answer:
 """
     return prompt
 
-def rag_pipeline(question):
+def rag_pipeline(question, session_id):
+
+    history = get_history(session_id)
+
     context = retrieve_documents(question)
 
-    prompt = build_prompt(context, question)
+    prompt = build_prompt(context, question, history)
 
     response = generate_response(prompt)
 
+    save_message(session_id, "user", question)
+    save_message(session_id, "assistant", response)
+
     return response
+
+
+def search_keyword(text):
+
+    result = collection.find({
+        "$text": {
+            "$search": text
+        }
+    }).limit(3)
+
+    docs = []
+
+    for r in result:
+
+        docs.append(r["text"])
+
+    return docs
