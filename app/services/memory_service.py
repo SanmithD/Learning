@@ -23,3 +23,29 @@ def get_history(session_id):
         history.append(json.loads(m))
 
     return history
+
+def format_memory(message):
+    formatted = ""
+
+    for m in message:
+        role = m["role"]
+        content = m["content"]
+
+        formatted += f"{role}: {content}\n"
+
+    return formatted
+
+def save_feedback(session_id, feedback):
+
+    r.rpush(f"{session_id}:feedback", json.dumps(feedback))
+
+def get_feedback():
+
+    data = r.lrange("global:feedback", 0, -1)
+
+    feedback = []
+
+    for d in data:
+        feedback.append(json.loads(d))
+
+    return feedback

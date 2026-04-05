@@ -1,5 +1,6 @@
 from app.services.planner_service import create_plan, execute_plan, generate_final_answer
 from app.services.decision_service import decide_action
+from app.services.memory_service import format_memory, get_history, get_feedback
 from app.services.rag_service import rag_pipeline
 from app.utils.retry_tool import excute_tool
 from app.llm import generate_response
@@ -54,7 +55,11 @@ def handle_steps_request(user_input, session_id):
 
     print("Selected action", action)
 
-    plan = create_plan(user_input)
+    history = get_history(session_id)
+    memory = format_memory(history)
+    feedback = get_feedback()
+
+    plan = create_plan(user_input, memory, feedback)
 
     print("Created plan", plan)
 
@@ -65,11 +70,11 @@ def handle_steps_request(user_input, session_id):
 
         print("excuted result", result)
         
-        return generate_final_answer(user_input, result)
+        return generate_final_answer(user_input, memory, result)
     
     if action in TOOLS:
         tool = TOOLS[action]["function"]()
-        return generate_final_answer(user_input, tool)
+        return generate_final_answer(user_input, memory, tool)
     
     elif action == "rag":
         return rag_pipeline(user_input, session_id)

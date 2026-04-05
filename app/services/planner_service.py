@@ -1,10 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from app.llm import generate_response
+from app.services.memory_service import save_feedback
 from app.tools.tools import TOOLS
 import json
 import re
 
-def create_plan(user_input: str):
+def create_plan(user_input: str, memory, feedback):
 
     print("Is using", user_input)
 
@@ -19,6 +20,15 @@ def create_plan(user_input: str):
     prompt = f"""
 You are planning AI.
 
+Conversation History:
+{memory}
+
+Past tool Performance:
+{feedback}
+
+User Request:
+{user_input}
+
 Available tools:
 {tool_description}
 
@@ -27,6 +37,14 @@ Break the user request into steps using tools.
 
 IMPORTANT:
 
+- Avoid tool that failed repeatedly
+- Prefer reliable tools
+- Learn from past failures
+- Use memory if possible 
+- Use conversation history FIRST
+- If answer is already in memory -> DO NOT use tools
+- Only use tools if necessary
+- DO NOT ignore past user info
 - Use ONLY tools from the available list
 - Do NOT create new tools
 - Do NOT invent new tool names
@@ -88,8 +106,6 @@ Return JSON:
 
 IF no tools needed:
 {{ "steps" : [] }}
-
-User: {user_input}
 """
     response = generate_response(prompt)
 
@@ -126,23 +142,27 @@ def execute_plan(plan):
             independent_step.append(step)
 
     with ThreadPoolExecutor() as executor:
-        futures = [executor.submit(excute_step, step, results) for step in independent_step]
+        futures = [executor.submit(execute_step, step, results) for step in independent_step]
 
         for future in futures:
             step_id, result = future.result()
             results[step_id] = result
 
     for step in dependent_step:
-        step_id, result = excute_step(step, results)
+        step_id, result = execute_step(step, results)
 
         results[step_id] = result
 
     return results
 
 
-def generate_final_answer(user_input: str, results):
+def generate_final_answer(user_input: str, memory, results):
 
     prompt = f"""
+
+    Conversation history:
+    {memory}
+
 User asked:
 {user_input}
 
@@ -154,7 +174,7 @@ IMPORTANT:
 - Use the tool results to complete the task
 - If user asks anything reply with greet along with tool result
 - Do NOT ignore user intent
-- Give final complete answer
+- Give best possible answer using BOTH memory and results
 
 Answer:
 """
@@ -162,8 +182,9 @@ Answer:
     return generate_response(prompt)
 
 
-def excute_step(step, results):
+def execute_step(step, results):
 
+    success = False
     tool_name = step.get("tool_name")
     step_id = step.get("id")
     tool_input = step.get("tool_input")
@@ -176,11 +197,22 @@ def excute_step(step, results):
         try:
             if tool_input:
                 results = TOOLS[tool_name]["function"](tool_input)
+                success = True
             else:
                 result = TOOLS[tool_name]["function"]()
+                success = True
 
             return step_id, result
         except:
             return step_id, "error"
-    
+        
+    if not success:
+
+        results[step_id] = "error"
+
+        save_feedback("global", {
+            "tool": tool_name,
+            "status": "falied"
+        })
+        
     return step_id, "error"
