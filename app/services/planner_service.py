@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.llm import generate_response
 from app.services.memory_service import save_feedback
 from app.tools.tools import TOOLS
+from app.utils.monitor_tool import monitored_tool
 import json
 import re
 
@@ -136,7 +137,7 @@ def execute_plan(plan):
     dependent_step = []
 
     for step in steps:
-        if step.get("iput"):
+        if step.get("input"):
             dependent_step.append(step)
         else:
             independent_step.append(step)
@@ -185,12 +186,12 @@ Answer:
 def execute_step(step, results):
 
     success = False
-    tool_name = step.get("tool_name")
+    tool_name = step.get("tool")
     step_id = step.get("id")
-    tool_input = step.get("tool_input")
+    tool_input = step.get("input")
 
     if tool_input:
-        for key, value in results.item():
+        for key, value in results.items():
             tool_input = tool_input.replace(f"{{{key}}}", str(value))
 
     if tool_name in TOOLS:

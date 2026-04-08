@@ -22,7 +22,7 @@ def ingest_text(text):
         "text": text
     })
 
-    add_vector(embeddings)
+    add_vector(embeddings, result.inserted_id)
 
     return str(result.inserted_id)
 
@@ -40,7 +40,7 @@ def ingest_pdf(file_path):
             "text": chunk
         })
 
-        add_vector(embeddings)
+        add_vector(embeddings, result.inserted_id)
 
     return {
         "chunk_added": len(chunks)

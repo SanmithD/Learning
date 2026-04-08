@@ -49,3 +49,15 @@ def get_feedback():
         feedback.append(json.loads(d))
 
     return feedback
+
+def exact_match(pred, truth):
+    return pred.strip().lower() == truth.strip().lower()
+
+def save_trace(trace):
+    r.rpush("agent:traces", json.dumps(trace))
+
+def get_trace():
+
+    data = r.lrange("agent:traces", 0, -1)
+
+    return [json.loads(d) for d in data]

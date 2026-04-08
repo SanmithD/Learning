@@ -12,10 +12,13 @@ else:
     index = faiss.IndexFlatL2(dimension)
     print("FAISS index created")
 
-def add_vector(vector):
+def add_vector(vector, doc_id):
     global index
 
-    vec = np.array([vector]).astype("float32")
+    vec = np.array([{
+        "id": doc_id,
+        "vector": vector
+    }]).astype("float32")
 
     index.add(vec)
 

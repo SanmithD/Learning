@@ -1,10 +1,15 @@
 from app.services.planner_service import create_plan, execute_plan, generate_final_answer
 from app.services.decision_service import decide_action
-from app.services.memory_service import format_memory, get_history, get_feedback
+from app.services.memory_service import format_memory, get_history, get_feedback, save_trace
 from app.services.rag_service import rag_pipeline
+from app.services.metrics_service import metrics
 from app.utils.retry_tool import excute_tool
+from app.utils.logger import logger
+from app.utils.monitor_tool import monitored_tool
 from app.llm import generate_response
 from app.tools.tools import TOOLS
+import time
+import uuid
 
 def handle_request(user_input: str, session_id: str):
 
@@ -43,44 +48,84 @@ def handle_request(user_input: str, session_id: str):
 
 def handle_steps_request(user_input, session_id):
 
-    decision = decide_action(user_input)
+    try: 
+        start = time.time()
 
-    print("Model decision", decision)
+        trace = {
+            "request_id": str(uuid.uuid4()),
+            "query": user_input,
+            "steps": [],
+            "decision": None,
+            "final_answer": None,
+            "total_latency": None
+        }
 
-    if isinstance(decision, list):
-        print("Returned list")
-        decision = decision[0]
+        decision = decide_action(user_input)
 
-    action = decision.get("action")
+        logger.info("Decision", extra={"decision": decision})
 
-    print("Selected action", action)
+        trace["decision"] = decision
 
-    history = get_history(session_id)
-    memory = format_memory(history)
-    feedback = get_feedback()
+        if isinstance(decision, list):
+            print("Returned list")
+            decision = decision[0]
 
-    plan = create_plan(user_input, memory, feedback)
+        action = decision.get("action")
 
-    print("Created plan", plan)
+        logger.info("Action", extra={"action": action})
 
-    if plan.get("steps"):
-        print("Steps")
+        history = get_history(session_id)
+        memory = format_memory(history)
 
-        result = execute_plan(plan)
+        memory_end_time = time.time() - start
 
-        print("excuted result", result)
+        trace["steps"].append({
+            "step": "memory",
+            "input": history,
+            "output": memory,
+            "latency": memory_end_time,
+            "status": "success"
+        })
+
+        feedback = get_feedback()
+
+        plan = create_plan(user_input, memory, feedback)
+
+        logger.info("Created Plan", extra={"plan": plan})
+
+        if plan.get("steps"):
+            print("Steps")
+
+            result = execute_plan(plan)
+
+            logger.info("Execution", extra={"execution": result})
+
+            final = generate_final_answer(user_input, memory, result)
+
+            trace["final_answer"] = final
+            trace["total_latency"] = time.time() - start
+            save_trace(trace)
         
-        return generate_final_answer(user_input, memory, result)
+            return final
     
-    if action in TOOLS:
-        tool = TOOLS[action]["function"]()
-        return generate_final_answer(user_input, memory, tool)
+        metrics["total_requests"] += 1
+
+        if action in TOOLS:
+            tool = monitored_tool(action, TOOLS[action]["function"])
+            return generate_final_answer(user_input, memory, tool)
     
-    elif action == "rag":
-        return rag_pipeline(user_input, session_id)
+        elif action == "rag":
+            return rag_pipeline(user_input, session_id)
     
-    else:
-        return generate_response(user_input)
+        else:
+            return generate_response(user_input)
+    
+    except Exception as e:
+        print("Error", e)
+        metrics["failuers"] += 1
+        logger.error("Logic failed", exc_info=True)
+
+    
 
 
 

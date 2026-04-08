@@ -88,3 +88,26 @@ Conversation:
 
 User: {user_input}
     """
+
+
+def llm_judge(answer, expected):
+
+    prompt = f"""
+
+Compare answer with expected.
+
+Answer: {answer}
+
+Expected: {expected}
+
+Return JSON:
+{{
+"score" 0-10,
+"correct": true/false
+}}
+
+"""
+    
+    response = generate_response(prompt)
+    
+    return response
